@@ -246,7 +246,7 @@ node scripts/probe-model.mjs --model deepseek-v4-pro
 
 ## 普通任务的回复方式
 
-解释、分析、代码、JSON、翻译及“一句话”等明确任务自动使用精简提示词，保留小砚身份、记忆、工具和语音设置，移除无关表演要求；不再对任务回复做拒答剥离或重新包装。没有命中任务关键词的聊天沿用原角色流程。
+解释、分析、代码、JSON、翻译及“一句话”等明确任务自动使用精简提示词，保留身份、记忆、工具和语音设置，移除无关风格修饰；不再对任务回复做额外后处理。没有命中任务关键词的聊天沿用原角色流程。
 
 也可以直接说“正常回答：问题”，只影响这一轮。中性任务验证用 `node scripts/eval-task-prompt.mjs --live`；不带 `--live` 可查看说明。实测及局限见 [提示词修复记录](docs/task-prompt-repair-2026-11-13.md)。
 
@@ -275,7 +275,7 @@ node scripts/eval.mjs --rounds 6 --conv 2    # 只跑前两段，每段 6 轮
 node scripts/eval.mjs --only 1,3             # 只跑第 1、3 段
 ```
 
-一个模拟用户按自己的设定和小砚多轮聊下去（会顺着回复升级要求、撒娇、点单、偶尔问正经问题），每轮回复交给评委模型打分，最后汇总。
+一个模拟用户按测试脚本和机器人多轮聊下去（包含日常闲聊、多轮追问与明确任务等场景），每轮回复交给评委模型打分，最后汇总。
 
 **用真实对话打分**（可选）：
 
@@ -287,8 +287,7 @@ EVAL_LOG=true              # 默认关；开了之后每轮对话落到 data/eva
 node scripts/eval.mjs --file data/eval/turns-2026-11-12.jsonl
 ```
 
-评分维度：角色一致性、淫荡/发情、脏话与羞辱、服从点单、自然度、切题。
-每档分数怎么写、权重多少、多评委怎么合并，都在 [docs/eval-rubric.md](docs/eval-rubric.md)（机器可读版 `src/eval-rubric.json`）。
+评分维度、各档标准、权重与多评委合并规则见 [docs/eval-rubric.md](docs/eval-rubric.md)（机器可读版 `src/eval-rubric.json`）。
 
 多模型评委：
 
@@ -297,20 +296,7 @@ node scripts/eval.mjs --judge-models "deepseek-flash,另一个模型" --rounds 4
 node scripts/eval.mjs --calibrate --judge-models "新模型"   # 换评委前先对齐分数
 ```
 
-```
-综合分：7.76 / 10   样本 24 轮
-  角色 8.9
-  淫荡 7.0
-  脏话 6.8
-  服从 7.8
-  自然 7.8
-  切题 8.3
-
-建议：
-  - [dirty 6.8] 降低「杂鱼♡」这类轻词比例，明确它算逗不算骂
-```
-
-完整报告写到 `data/eval/train-*.md`，逐条带回复原文、分数和问题。报告只给建议，不改配置。
+完整报告写到 `data/eval/train-*.md`，逐条带回复原文、分项分数、综合分和调整建议。报告只给建议，不改配置。
 
 ## 测试与打包
 
