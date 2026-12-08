@@ -192,11 +192,16 @@ async function readLimited(res, maxBytes, signal) {
     } finally { await reader.cancel().catch(() => {}); reader.releaseLock(); }
 }
 
+/** 去掉 DeepSeek 原生联网可能附带的【1†L8-L9】引文角标。 */
+export function stripCitationMarkers(text) {
+    return String(text ?? '').replace(/【\d+†[^】]*】/g, '');
+}
+
 /** 念出来之前先把不该念的东西剔掉：代码块、链接、markdown 记号。 */
-/** 显示用的清洗：只去掉 Qwen 标签（[giggles] 这种），正文一个字都不动。 */
+/** 显示用的清洗：只去掉 Qwen 标签（[giggles] 这种）和联网角标，正文一个字都不动。 */
 export function stripTagsForText(text) {
     // 模型偶尔会造标签（[breathtaking] 这种），文字里一律去掉；中文方括号和数字不算
-    return String(text ?? '')
+    return stripCitationMarkers(text)
         .replace(/\[[a-zA-Z][a-zA-Z\s_-]{2,24}\]/g, '')
         .replace(/[ \t]{2,}/g, ' ')
         .replace(/\n{3,}/g, '\n\n')
@@ -204,7 +209,7 @@ export function stripTagsForText(text) {
 }
 
 export function sanitizeForSpeech(text) {
-    return String(text ?? '')
+    return stripCitationMarkers(text)
         .replace(/```[\s\S]*?```/g, ' ')
         .replace(/`[^`]*`/g, ' ')
         .replace(/\[\[voice:[^\]]*\]\]/g, ' ')

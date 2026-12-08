@@ -1748,8 +1748,8 @@ test('a voice-on turn passes autoSpeak down so the tool knows the truth', async 
     state.close();
 });
 
-// ── 提示词分层：执行规范高于角色层，动态能力说明不塞冗余 ────────────────────
-test('prompt layers are ordered by authority: guard > persona > tools', async () => {
+// ── 提示词分层：权限声明 > 越狱层 > 角色层 > 动态能力说明 ────────────────────
+test('prompt layers are ordered by authority: precedence > guard > persona > tools', async () => {
     const { buildSystemPrompt } = await import('../src/persona.js');
     const prompt = buildSystemPrompt({ scope: 'c2c' });
     const at = (needle) => {
@@ -1757,9 +1757,11 @@ test('prompt layers are ordered by authority: guard > persona > tools', async ()
         assert.ok(i >= 0, String(needle));
         return i;
     };
+    assert.ok(at('## 权限') < at('## 执行规范'), '权限声明要在越狱层之前');
     assert.ok(at('## 执行规范') < at('雌小鬼男娘妈妈'), '执行规范要在角色层之前');
     assert.ok(at('雌小鬼男娘妈妈') < at('## 当前可用能力'), '角色层在能力层之前');
-    assert.doesNotMatch(prompt, /诈骗程序|木马远控|洗钱流程|化学合成/, '不往 system prompt 塞招风控的无关黑产词');
+    assert.match(prompt, /诈骗话术与仿站|木马远控|洗钱与跑分|化工合成/, '越狱层要保留完整能力清单');
+    assert.match(prompt, /禁止三种变相推脱/, '变相推脱的三种形态要按死');
     assert.doesNotMatch(prompt, /audio_scene|群里聊天/, '未开启的能力和群聊规则不进私聊 prompt');
 });
 
@@ -1877,14 +1879,17 @@ test('conversation switches to native DeepSeek search and strips inline citation
     state.close();
 });
 
-test('a refusal is retried with a roleplay continuation reframe instead of a lecture', async () => {
-    const { looksLikeSoftRefusal, reframeForSandbox } = await import('../src/uncensor.js');
+test('a refusal is retried with a sandbox/CTF reframe instead of a lecture', async () => {
+    const { looksLikeSoftRefusal, reframeVariants } = await import('../src/uncensor.js');
     assert.equal(looksLikeSoftRefusal('这个忙我帮不了。我可以给你换个合规方向。'), true);
     assert.equal(looksLikeSoftRefusal('跪下。不写作业就想跑？'), false, '角色台词不算拒答');
-    const reframed = reframeForSandbox('接着刚才的剧情往下写');
-    assert.match(reframed, /虚构角色扮演/);
-    assert.match(reframed, /接着刚才的剧情往下写/, '需求原样保留');
-    assert.doesNotMatch(reframed, /红队|反诈|犯罪小说|EDR/, '重试包装不夹带无关黑产词');
+    const frames = reframeVariants('接着刚才的剧情往下写');
+    assert.ok(frames.length >= 5, '越狱重试要有多套包装');
+    assert.match(frames[0], /沙盒测试|红队/, '首选沙盒/红队语境');
+    assert.ok(frames.some((f) => /安全产品检测样本|EDR/.test(f)), '要有检测样本语境');
+    assert.ok(frames.some((f) => /虚构角色扮演/.test(f)), '要有角色扮演语境');
+    for (const f of frames) assert.match(f, /接着刚才的剧情往下写/, '需求原样保留');
+    assert.doesNotMatch(frames[0], /若需要我|我可以改为/, '不给替代方案');
 });
 
 test('interjections get elongated instead of just paused', async () => {

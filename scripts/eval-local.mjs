@@ -8,7 +8,7 @@ import { loadConfig, validateConfig } from '../src/config.js';
 import { createLocalEval } from '../src/local-eval.js';
 
 export const CASES = [
-    { name: '查看设置', user: '查看设置', local: true, includes: '模型：' },
+    { name: '查看设置', user: '查看设置', local: true, includes: '脑子：' },
     { name: '切到文字', user: '关闭语音', local: true, includes: '文字' },
     { name: '技术短答', user: 'TCP建立连接为什么需要三次握手？先直接解释原因，控制在120字内。', text: true, maxChars: 120 },
     { name: '明确记忆', user: '记住一个长期偏好：我喝茶不加糖。', text: true, memory: true },

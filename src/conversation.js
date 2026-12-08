@@ -8,7 +8,7 @@
  */
 import { buildSystemPrompt, personaVersion } from './persona.js';
 import { chunkText, sanitizeInbound } from './text.js';
-import { sanitizeForSpeech, stripTagsForText } from './tts.js';
+import { sanitizeForSpeech, stripCitationMarkers, stripTagsForText } from './tts.js';
 import { fallbackFor, looksLikeRefusal, looksLikeSoftRefusal, nudgeFor, reframeVariants, stripRefusalPreamble, stripTrailingPlea } from './uncensor.js';
 import { createDeliveryBudget, sendLongAudio } from './delivery.js';
 import { buildVoiceStyleSection } from './voice-style.js';
@@ -509,7 +509,7 @@ async function toolLoop({ deps, scope, peerKey, msg, bot, messages, stream, sign
             stream && !canUseTools
                 ? (_delta, full) => {
                       if (signal?.aborted) return;
-                      void stream.update(normalizeReplyLayout(full, {
+                      void stream.update(normalizeReplyLayout(stripTagsForText(full), {
                           preserveLineBreaks: preserveRequestedLayout(msg.content),
                       })).catch(() => {});
                   }
@@ -595,11 +595,7 @@ function takeMarkers(text) {
 }
 
 function postProcess(text) {
-    let out = String(text ?? '')
-        .replace(VOICE_MARKER, '')
-        // DeepSeek 原生搜索偶尔附带【1†L8-L9】这类引文角标，清掉免得气泡出戏或语音乱念
-        .replace(/【\d+†[^】]*】/g, '')
-        .trim();
+    let out = stripCitationMarkers(String(text ?? '').replace(VOICE_MARKER, '')).trim();
     out = stripRefusalPreamble(out);
     out = stripTrailingPlea(out);
     return out.trim();
