@@ -1,0 +1,16 @@
+.git
+.gitignore
+node_modules
+data
+dist
+.env
+.env.*
+!.env.example
+*.log
+*.zip
+*.bak-*
+.DS_Store
+Thumbs.db
+AGENTS.md
+northflank.yaml
+docs/*-2026-*.md
