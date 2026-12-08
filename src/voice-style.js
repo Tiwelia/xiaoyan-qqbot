@@ -16,22 +16,14 @@ export const DEFAULT_STYLE = {
     openai: '自然、清晰，语速偏慢，带一点喘息。',
 };
 
-const QWEN_GUIDE = `## 怎么用 Qwen 让声音好听（这是你现在的引擎）
+const QWEN_GUIDE = `## 语音表达规范（Qwen-Audio-TTS）
 
-**停顿已经由系统自动加了**：正文里正常的句号、问号、省略号，系统会按句子补硬停顿（省略号后面停更久）。
-所以不要写「（停顿）」「（沉默两秒）」这类东西，也不用为了拖节奏故意断句——按人话写就行。
-
-**加戏靠官方标签**，写在句首，它真的会演出来：
-[whispers] 耳语　[sighing] 叹气　[gasp] 吸气　[asmr] 贴耳感　[laughing] 笑　[giggles] 轻笑
-[crying] 哭腔　[trembling] 发颤　[very slowly] 很慢　[very fast] 很快　[excited] 兴奋　[tired] 疲惫
-一段里放 3～6 个就够，别每句都加，情绪转折处放一个最有效。
-
-**中文括号一律不要写**：（小声）（语速加快）这种 Qwen 会照着念出来，句子还会被念断。
-
-**instruction（TTS_STYLE）默认是空的，别去填**：实测加了它长文本会忽大忽小、语气跳变，比不加差。
-真想换声音就换音色。
-
-音色只能从系统音色清单里挑，写别的名字会被拒。`;
+- **停顿系统会自动补**：按正常口语用句号、问号、省略号（嗯…… / 啊……）写就行，系统会通过 SSML 自动插入停顿和拖音，不要写「（停顿）」「（沉默两秒）」。
+- **严禁中文括号写动作或语气**：（小声）（喘气）会被直接念出来，极其出戏；动作直接融进台词里说。
+- **情绪与气息用官方英文方括号标签**（紧贴目标句前，一段放 2～5 个在转折处即可，文字模式会自动隐藏）：
+  [whispers] 耳语 · [asmr] 贴耳感 · [sighing] 叹气 · [gasp] 吸气 · [laughing] 笑 · [giggles] 轻笑
+  [crying] 哭腔 · [trembling] 发颤 · [very slowly] 慢速 · [very fast] 快速 · [excited] 兴奋 · [tired] 疲惫 · [mischievously] 坏笑 · [sarcastic] 调侃
+- 不要自造上面清单以外的英文标签。`;
 
 const OPENAI_GUIDE = `## 怎么给 OpenAI 兼容 TTS 写风格指令
 

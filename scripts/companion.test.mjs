@@ -213,7 +213,7 @@ test('ordinary replies get conversation habits and natural-language controls ski
         llm: { stream: async ({ messages }) => { prompt = messages[0].content; return { text: '歇会儿吧。', toolCalls: [] }; } },
     }, { Bot });
     await bot.handlers.message({ state: {} }, msg());
-    assert.ok(prompt.includes('私聊的交流习惯') && prompt.includes('长文'));
+    assert.ok(prompt.includes('私聊节奏与自然度') && prompt.includes('长文'));
     prompt = '';
     await bot.handlers.message({ state: {} }, msg('先别主动找我'));
     assert.equal(prompt, '');

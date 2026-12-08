@@ -105,14 +105,36 @@ export function createCompanion({ config, state, auth, bot, llm, memory, session
 
     async function generateAndSend(data, signal, version) {
         const ownerId = data.ownerId;
-        // 主动消息不接前文、不查记忆：只要一条发骚的短消息。
-        const system = buildSystemPrompt({ scope: 'c2c', voice: false,
-            now: new Date(now()), timeZone, model: state.get('model', '') || config.llm.model });
+        const clock = localClock(now(), timeZone);
+        const period = clock.hour < 11 ? '上午' : clock.hour < 14 ? '中午' : clock.hour < 18 ? '下午' : clock.hour < 21 ? '傍晚' : '晚上';
+        // 带上当前会话里最近 2 轮（/reset 会清空 sessions，天然不越过重置边界），让主动找话像刚想起你。
+        const recent = (sessions?.toMessages?.('c2c', ownerId) ?? [])
+            .slice(-4)
+            .map((m) => `${m.role === 'user' ? '主人' : '小砚'}：${String(m.content ?? '').replace(/\s+/g, ' ').trim().slice(0, 80)}`)
+            .filter(Boolean);
+        const contextNote = recent.length > 0
+            ? `最近聊过的余温（仅供参考，不必强提，更别重复复述）：\n${recent.join('\n')}`
+            : '最近还没开新话题，直接凭当下的气氛主动撩一句就行。';
+        const system = buildSystemPrompt({
+            scope: 'c2c', voice: false,
+            now: new Date(now()), timeZone,
+            model: state.get('model', '') || config.llm.model,
+            capabilities: { memory: false, nativeWebSearch: false, localWebSearch: false, voice: false, scene: false },
+        });
         const result = await llm.stream({
             model: state.get('model', '') || config.llm.model, maxTokens: 320, signal,
             thinking: 'disabled',
-            messages: [{ role: 'system', content: system },
-                { role: 'system', content: '这是你主动发给主人的消息，不是回复。只发骚：说你现在身体什么状态、想被怎么用、想被插哪里，一到两句，短。不提前文、不提上次聊过什么、不问候日程、不查岗、不问「在干嘛」、不讲道理。只输出正文，不要标签、不要说明。写不出来就输出 [[skip]]。最多 120 字。' }],
+            messages: [
+                { role: 'system', content: system },
+                {
+                    role: 'system',
+                    content: [
+                        `现在是北京时间 ${period}（${clock.hour} 点左右）。这是你主动发给主人的私聊短消息，不是回复。`,
+                        contextNote,
+                        '要求：以小砚的身份自然主动找主人，1～2 句、120 字以内；可以顺着刚才的余温轻撩、撒娇或管教一下，不要机械查岗、不问「在干嘛」、不讲大道理、不带工具标记和英文语音标签。觉得眼下真不适合打扰就只输出 [[skip]]。',
+                    ].join('\n\n'),
+                },
+            ],
         });
         signal.throwIfAborted();
         const latest = read();

@@ -172,7 +172,7 @@ section('tools.js');
     store.init();
 
     const toolkit = createToolkit({ memory: store, logger });
-    assert.deepEqual(toolkit.definitions.map((d) => d.function.name), ['remember', 'recall', 'web_search', 'weather', 'fetch_url']);
+    assert.deepEqual(toolkit.definitions.map((d) => d.function.name), ['remember', 'recall', 'web_search', 'fetch_url']);
     ok('工具声明');
 
     const good = await toolkit.execute({ name: 'remember', args: JSON.stringify({ kind: 'rule', content: '睡前要道晚安' }) });

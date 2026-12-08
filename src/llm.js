@@ -22,8 +22,8 @@ export class LlmClient {
             ? ({ 'api.deepseek.com': 'deepseek', 'openrouter.ai': 'openrouter', 'api.openai.com': 'openai' })[new URL(this.baseUrl).hostname] || 'generic'
             : provider;
         this.unsupportedParameters = new Map();
-        // 有些模型（如 OpenRouter 上的 baidu/ernie-5.5-flash-preview）强制开启思考，
-        // 明确拒绝 reasoning:{enabled:false}。记住这些模型，别再每轮多打一次 400。
+        // 有些模型强制开启思考，明确拒绝 reasoning:{enabled:false}。
+        // 记住这些模型，别再每轮多打一次 400。
         this.forcedReasoning = new Set();
         this.apiKey = apiKey;
         this.model = model;
@@ -123,8 +123,14 @@ export class LlmClient {
             delete body[parameter];
         }
         if (tools && tools.length > 0) {
-            body.tools = tools;
-            body.tool_choice = 'auto';
+            // DeepSeek 服务端原生联网只支持 deepseek-flash 且思考未关闭（实测 v4-pro / thinking=disabled 会 400）。
+            const allowServerTools = this.provider === 'deepseek' && body.model === 'deepseek-flash' && requestThinking !== 'disabled';
+            const isServerTool = (t) => t && (t.type === 'deepseek_web_search' || t.type === 'deepseek_read_url');
+            const effectiveTools = allowServerTools ? tools : tools.filter((t) => !isServerTool(t));
+            if (effectiveTools.length > 0) {
+                body.tools = effectiveTools;
+                if (effectiveTools.some((t) => t?.type === 'function')) body.tool_choice = 'auto';
+            }
         }
 
         this.logger?.debug(`LLM 请求：model=${body.model} messages=${messages.length} tokens≈${estimateMessagesTokens(messages)}`);
@@ -185,6 +191,10 @@ export class LlmClient {
 
             const result = await this.#consumeSse(response, onDelta);
             controller.signal.throwIfAborted();
+            const stu = result.usage?.server_tool_use;
+            if (stu && ((stu.tool_search || 0) > 0 || (stu.tool_fetch || 0) > 0)) {
+                this.logger?.info(`原生联网：搜索 ${stu.tool_search || 0} 次 / 读网页 ${stu.tool_fetch || 0} 次`);
+            }
             this.logger?.debug(
                 `LLM 完成：${Date.now() - started}ms text=${result.text.length}字 toolCalls=${result.toolCalls.length} finish=${result.finishReason}`,
             );

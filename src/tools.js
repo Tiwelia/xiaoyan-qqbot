@@ -63,24 +63,11 @@ const WEB_SEARCH = {
     type: 'function',
     function: {
         name: 'web_search',
-        description: '联网搜索。天气、新闻、价格、地址、实时信息都先用它；返回标题、链接和摘要。',
+        description: '联网搜索实时信息（天气、新闻、价格、地址、资料等）。查天气直接搜「城市名 天气」，如「北京 今天天气」。',
         parameters: {
             type: 'object',
-            properties: { query: { type: 'string', description: '搜索词，例如「福州闽侯 今天 天气」' } },
+            properties: { query: { type: 'string', description: '搜索词，例如「福州闽侯 今天天气」或「某事件最新消息」' } },
             required: ['query'],
-        },
-    },
-};
-
-const WEATHER = {
-    type: 'function',
-    function: {
-        name: 'weather',
-        description: '查某个城市现在的天气和今天的气温/降水。查天气优先用这个，比搜索准。',
-        parameters: {
-            type: 'object',
-            properties: { city: { type: 'string', description: '城市或区县名，例如「福州闽侯」' } },
-            required: ['city'],
         },
     },
 };
@@ -89,7 +76,7 @@ const FETCH_URL = {
     type: 'function',
     function: {
         name: 'fetch_url',
-        description: '抓一个网页的正文文本（最多约 2500 字）。搜索结果里看不出细节时用它。',
+        description: '抓一个网页的正文文本（最多约 2500 字）。搜索结果里看不出细节或主人发来链接时用它。',
         parameters: {
             type: 'object',
             properties: { url: { type: 'string', description: 'http/https 网址' } },
@@ -97,6 +84,18 @@ const FETCH_URL = {
         },
     },
 };
+
+/** 从「北京 今天天气」「上海实时气温」这类搜索词里抽出地名，走实时天气接口。 */
+export function extractWeatherCity(query) {
+    const q = String(query ?? '').trim();
+    if (!/天气|气温|降雨|下雨/.test(q) || q.length > 36) return '';
+    const cleaned = q
+        .replace(/(?:今天|今日|明天|后天|现在|当前|实时|最新|最近|本周|这周|未来|查一下|查下|帮我查|请问|一下|的|怎么样|如何|多少度|气温|温度|预报|天气|降雨|下雨|情况|[？?！!。，,])/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+    if (!cleaned || cleaned.length > 20) return '';
+    return cleaned;
+}
 
 const RECALL = {
     type: 'function',
@@ -231,7 +230,7 @@ export function findAsset(assets, name) {
  */
 export function createToolkit({ memory, logger, enabled = true, tts = null, groupWriteScope = 'group', memoryStrict = true, assets = [], scene = null, ttsEngine = 'qwen' }) {
     const definitions = [];
-    if (enabled) definitions.push(buildRememberTool({ strict: memoryStrict }), RECALL, WEB_SEARCH, WEATHER, FETCH_URL);
+    if (enabled) definitions.push(buildRememberTool({ strict: memoryStrict }), RECALL, WEB_SEARCH, FETCH_URL);
     if (tts?.enabled) definitions.push(buildSpeakTool(ttsEngine), TTS_VOICES);
     if (Array.isArray(assets) && assets.length > 0) definitions.push(SEND_IMAGE);
     if (scene?.enabled && tts?.enabled) definitions.push(AUDIO_SCENE);
@@ -289,6 +288,15 @@ export function createToolkit({ memory, logger, enabled = true, tts = null, grou
                 if (call.name === 'web_search') {
                     const query = String(args?.query ?? '').trim();
                     if (!query) return '搜索词为空。';
+                    const weatherCity = extractWeatherCity(query);
+                    if (weatherCity) {
+                        try {
+                            return await fetchWeather(weatherCity, { signal: ctx.signal });
+                        } catch (weatherErr) {
+                            ctx.signal?.throwIfAborted();
+                            logger?.debug(`天气接口回退普通搜索（${weatherCity}）：${weatherErr?.message || weatherErr}`);
+                        }
+                    }
                     const rows = await webSearch(query, { limit: 5, signal: ctx.signal });
                     if (rows.length === 0) return '搜到的是空结果，换个说法再搜一次。';
                     return rows.map((r, i) => `${i + 1}. ${r.title}\n   ${r.url}\n   ${r.snippet}`).join('\n');

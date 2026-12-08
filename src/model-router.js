@@ -2,7 +2,8 @@
 import { LlmClient } from './llm.js';
 import { MODEL_PRESETS, AMBIGUOUS_MODEL_NAMES, findModelPreset } from './model-presets.js';
 
-export const BAIDU_MODEL = 'baidu/ernie-5.5-flash-preview:free';
+/** Retired models that previously caused 404 when restored from stale state.json. */
+const RETIRED_MODELS = new Set(['baidu/ernie-5.5-flash-preview:free']);
 
 export class TextModelRouter {
     constructor({ config, state, logger }) {
@@ -16,27 +17,27 @@ export class TextModelRouter {
         this.active = this.makeClient(config.provider, config.model);
         const saved = state?.get('model', '');
         if (saved) {
-            try {
-                const [provider, model] = this.resolve(saved, state?.get('modelProvider', ''));
-                this.active = this.makeClient(provider, model);
-            } catch (error) {
-                logger?.warn(`已保存的文字模型不可用，恢复配置默认：${error.message}`);
+            if (RETIRED_MODELS.has(saved)) {
+                logger?.warn(`已保存的文字模型 ${saved} 已下线，恢复配置默认：${config.provider} / ${config.model}`);
                 state?.delete('model');
                 state?.delete('modelProvider');
+                state?.flush?.();
+            } else {
+                try {
+                    const [provider, model] = this.resolve(saved, state?.get('modelProvider', ''));
+                    this.active = this.makeClient(provider, model);
+                } catch (error) {
+                    logger?.warn(`已保存的文字模型不可用，恢复配置默认：${error.message}`);
+                    state?.delete('model');
+                    state?.delete('modelProvider');
+                }
             }
         }
         const level = state?.get('effortLevel', '');
-        if (this.isBaidu()) {
-            this.applyEffort('high');
-            // Migrate an old /effort off so status/evaluation logs match the actual request.
-            if (state && level !== 'high') { state.set('effortLevel', 'high'); state.flush?.(); }
-        }
-        else {
-            if (this.preset()?.reasoning === 'toggle') this.active.setEffort('');
-            if (level) {
-                try { this.applyEffort(level); }
-                catch { this.applyEffort('auto'); }
-            }
+        if (this.preset()?.reasoning === 'toggle') this.active.setEffort('');
+        if (level) {
+            try { this.applyEffort(level); }
+            catch { this.applyEffort('auto'); }
         }
     }
 
@@ -69,26 +70,33 @@ export class TextModelRouter {
         return `${opening}\n\n${names}`;
     }
 
+    /** DeepSeek server-side web search/read_url works on deepseek-flash in thinking mode only. */
+    supportsNativeWebSearch(thinkingOverride) {
+        if (this.config.nativeWebSearch === false) return false;
+        if (this.provider !== 'deepseek' || this.model !== 'deepseek-flash') return false;
+        const effectiveThinking = ['auto', 'enabled', 'disabled'].includes(thinkingOverride)
+            ? thinkingOverride : this.getThinking();
+        return effectiveThinking !== 'disabled';
+    }
+
     getThinking() { return this.active.getThinking(); }
     getEffort() { return this.active.getEffort(); }
-    setThinking(value) { return this.active.setThinking(this.isBaidu() ? 'enabled' : value); }
-    setEffort(value) { return this.active.setEffort(this.isBaidu() ? 'high' : value); }
-    isBaidu() { return this.provider === 'openrouter' && this.model === BAIDU_MODEL; }
+    setThinking(value) { return this.active.setThinking(value); }
+    setEffort(value) { return this.active.setEffort(value); }
     effortLevels() {
         if (this.preset()?.reasoning === 'toggle') return ['off', 'on'];
-        return this.isBaidu() ? ['high'] : this.provider === 'deepseek'
+        return this.provider === 'deepseek'
             ? ['off', 'low', 'high', 'max'] : ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'];
     }
     effortLabel() {
         if (this.preset()?.reasoning === 'toggle') return { auto: 'auto（服务默认）', enabled: 'on', disabled: 'off' }[this.getThinking()];
-        return this.isBaidu() ? 'high' : this.getThinking() === 'disabled'
+        return this.getThinking() === 'disabled'
             ? 'off' : this.getEffort() || (this.provider === 'deepseek' ? 'high（默认）' : 'auto');
     }
 
     applyEffort(level) {
         if (level !== 'auto' && !this.effortLevels().includes(level)) {
-            throw new Error(this.isBaidu() ? '百度模型强制开启推理，目前只有 high 一档；设置未变。'
-                : `当前可选：${this.effortLevels().join(' / ')} / auto；设置未变。`);
+            throw new Error(`当前可选：${this.effortLevels().join(' / ')} / auto；设置未变。`);
         }
         this.setThinking(level === 'off' ? 'disabled' : level === 'auto' ? 'auto' : 'enabled');
         this.setEffort(['auto', 'off', 'on'].includes(level) ? '' : level);
@@ -99,10 +107,10 @@ export class TextModelRouter {
         const [provider, model] = reset ? [this.config.provider, this.config.model] : this.resolve(wanted);
         const next = this.makeClient(provider, model); // Validate before mutating runtime or disk state.
         this.active = next;
-        this.applyEffort(this.isBaidu() ? 'high' : 'auto');
+        this.applyEffort('auto');
         if (reset) { this.state?.delete('model'); this.state?.delete('modelProvider'); }
         else { this.state?.set('model', model); this.state?.set('modelProvider', provider); }
-        this.state?.set('effortLevel', this.isBaidu() ? 'high' : 'auto');
+        this.state?.set('effortLevel', 'auto');
         this.state?.flush?.();
         return `${reset ? '模型恢复配置默认' : '文字模型已切换'}：${this.displayName()}｜${provider}\nID：${model}\n思考：${this.effortLabel()}。`;
     }
@@ -112,8 +120,6 @@ export class TextModelRouter {
             && m.content.some(p => p?.type === 'image_url'));
         if (images && this.visionClient) return this.visionClient.stream({ ...options, model: this.config.visionModel });
         // Use the chosen text model even for callers that still pass the configured default.
-        // Baidu cannot disable reasoning, including per-request overrides from background work.
-        return this.active.stream({ ...options, model: this.model,
-            ...(this.isBaidu() ? { thinking: 'enabled' } : {}) });
+        return this.active.stream({ ...options, model: this.model });
     }
 }

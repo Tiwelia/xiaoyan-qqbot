@@ -75,10 +75,37 @@ export async function handleMessage(deps, ctx, msg, { signal } = {}) {
     }
 
     const model = deps.state?.get?.('model', '') || config.llm.model;
+    const nativeWebSearch = Boolean(config.llm.nativeWebSearch !== false && deps.llm?.supportsNativeWebSearch?.());
+
+    // 这个会话没开语音就别把 tts 工具挂上去；开启 DeepSeek 原生联网时隐藏重复的本地搜索/抓网页工具。
+    const LOCAL_WEB_TOOLS = new Set(['web_search', 'weather', 'fetch_url']);
+    const baseTools = (toolkit.definitions ?? []).filter((d) => {
+        const name = String(d?.function?.name ?? '');
+        if (!voiceOn && name.startsWith('tts_')) return false;
+        if (deps.forceTextReply && name === 'audio_scene') return false;
+        if (nativeWebSearch && LOCAL_WEB_TOOLS.has(name)) return false;
+        return true;
+    });
+    const tools = nativeWebSearch
+        ? [...baseTools, { type: 'deepseek_web_search' }, { type: 'deepseek_read_url' }]
+        : baseTools;
+    const localWebSearch = !nativeWebSearch && baseTools.some((d) => LOCAL_WEB_TOOLS.has(d?.function?.name));
+    const hasMemoryTools = baseTools.some((d) => d?.function?.name === 'remember');
+    const hasSceneTool = baseTools.some((d) => d?.function?.name === 'audio_scene');
 
     const turnFormat = buildTurnFormat(userText);
     const messages = [
-        { role: 'system', content: buildPrompt({ ...deps, scope, targetId, ctx, msg, isGroup, voiceOn, model, assets: deps.runtime?.assets ?? [] }) },
+        { role: 'system', content: buildPrompt({
+            ...deps, scope, targetId, ctx, msg, isGroup, voiceOn, model,
+            assets: deps.runtime?.assets ?? [],
+            capabilities: {
+                memory: hasMemoryTools,
+                nativeWebSearch,
+                localWebSearch,
+                voice: voiceOn && Boolean(deps.tts?.enabled),
+                scene: hasSceneTool,
+            },
+        }) },
         ...(sessions.toMessages(scope, targetId) ?? []),
         ...(turnFormat ? [{ role: 'system', content: turnFormat }] : []),
         { role: 'user', content: await buildUserContent({ userText, images, config, logger, signal }) },
@@ -87,11 +114,6 @@ export async function handleMessage(deps, ctx, msg, { signal } = {}) {
 
     // 语音开着就关掉流式：流出去的文字会和语音条重复一遍。
     const stream = isGroup || !config.behavior.streaming || voiceOn ? null : openStream(bot, msg, logger);
-    // 这个会话没开语音就别把 tts 工具挂上去，省一轮 token
-    const tools = (toolkit.definitions ?? []).filter((d) => {
-        const name = String(d?.function?.name ?? '');
-        return (voiceOn || !name.startsWith('tts_')) && !(deps.forceTextReply && name === 'audio_scene');
-    });
 
     let replyText = '';
     let audioIds = [];
@@ -275,7 +297,7 @@ function memoryScopeOf(config, scope) {
     return 'group';
 }
 
-function buildPrompt({ config, memory, sessions, state, ctx, msg, scope, targetId, isGroup, voiceOn, model, assets }) {
+function buildPrompt({ config, memory, sessions, state, ctx, msg, scope, targetId, isGroup, voiceOn, model, assets, capabilities }) {
     let memoryText = '';
     if (config.memory.enabled && memory.available !== false) {
         const memScope = memoryScopeOf(config, scope);
@@ -300,6 +322,7 @@ function buildPrompt({ config, memory, sessions, state, ctx, msg, scope, targetI
         timeZone: config.timezone,
         model,
         images,
+        capabilities,
     });
     const style = isGroup ? '' : buildChatStyle({ config, state, peerKey: `c2c:${targetId}`,
         resetAt: sessions.getResetAt?.(scope, targetId) ?? 0 });
@@ -572,7 +595,11 @@ function takeMarkers(text) {
 }
 
 function postProcess(text) {
-    let out = String(text ?? '').replace(VOICE_MARKER, '').trim();
+    let out = String(text ?? '')
+        .replace(VOICE_MARKER, '')
+        // DeepSeek 原生搜索偶尔附带【1†L8-L9】这类引文角标，清掉免得气泡出戏或语音乱念
+        .replace(/【\d+†[^】]*】/g, '')
+        .trim();
     out = stripRefusalPreamble(out);
     out = stripTrailingPlea(out);
     return out.trim();

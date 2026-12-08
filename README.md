@@ -166,7 +166,7 @@ node altare.js --check     # 只校验配置，不连接 QQ、不调用模型
 | `/status` | 运行时长、模型、思考档位、记忆条数、语音状态 |
 | `/voice` | 语音开关；`/voice <音色>` 换音色；`/voice list [页码]`；`/voice search 关键词` |
 | `/model [具体型号\|list\|reset\|完整ID]` | 切换文字模型及服务，重启保留；见 [切换说明](docs/model-switch-2026-11-13.md) |
-| `/effort` | 查看当前型号支持的推理设置；DeepSeek 支持档位，百度固定 high，MiMo 支持 on/off/auto |
+| `/effort` | 查看当前型号支持的推理设置；DeepSeek 支持 off/low/high/max，MiMo 支持 on/off/auto |
 | `/mem list\|search\|add\|del` | 管理长期记忆 |
 | `/archive [标题]` | 把当前会话归档进流水 |
 | `/help` | 指令清单 |
@@ -209,15 +209,15 @@ node scripts/voice-preview.mjs 名字
 
 ## 联网
 
-三个只读工具，模型自行选择：
+- **DeepSeek 原生联网（主力）**：当使用 `deepseek-flash` 且未关闭思考时，默认通过官方服务端工具 `deepseek_web_search` 与 `deepseek_read_url` 自动联网搜索天气/新闻/资料及读取链接（`LLM_NATIVE_WEB_SEARCH=true`）。
+- **本地只读回退**：切换到 `deepseek-v4-pro`、`/effort off` 或其他不带原生联网的服务时，自动回退为两个本地只读工具：
 
 | 工具 | 用途 |
 |---|---|
-| `weather` | 实时天气与当日气温、降水 |
-| `web_search` | 新闻、价格、资料（Bing 优先，DuckDuckGo 兜底） |
+| `web_search` | 搜索实时信息；查询天气时自动优先走气象接口，失败回退网页搜索（Bing 优先，DuckDuckGo 兜底） |
 | `fetch_url` | 抓取网页正文，最多约 2500 字 |
 
-限制：仅 http/https；拒绝私网与回环地址（含 IPv4 映射的 IPv6）；每个重定向跳转重新校验；DNS 结果固定到 socket，防止解析漂移；单次 9 秒超时、单页 1.5MB；请求随对话取消而中止。
+本地请求限制：仅 http/https；拒绝私网与回环地址（含 IPv4 映射的 IPv6）；每个重定向跳转重新校验；DNS 结果固定到 socket，防止解析漂移；单次 9 秒超时、单页 1.5MB；请求随对话取消而中止。
 
 ---
 

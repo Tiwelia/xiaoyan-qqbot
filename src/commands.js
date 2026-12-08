@@ -275,8 +275,7 @@ export function createCommandHandler(deps) {
                 if (!wanted) return `现在想得多深：${llm.effortLabel()}\n能换的档：${llm.effortLevels().join(' / ')} / auto——挑一个，妈妈照做。`;
                 try { llm.applyEffort(wanted === 'none' ? 'off' : wanted); }
                 catch (error) { return error.message; }
-                state?.set('effortLevel', wanted === 'auto' && !llm.isBaidu() ? 'auto'
-                    : wanted === 'none' ? 'off' : llm.isBaidu() ? 'high' : wanted);
+                state?.set('effortLevel', wanted === 'none' ? 'off' : wanted);
                 state?.flush?.();
                 return `行，想得多深改成 ${llm.effortLabel()} 了……脑子一热，下面也跟着热。`;
             }

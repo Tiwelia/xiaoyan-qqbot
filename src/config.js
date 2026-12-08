@@ -92,6 +92,8 @@ export function loadConfig(env = process.env) {
                 ? 1.0 : Number(env.LLM_TEMPERATURE),
             timeoutMs: int(env.LLM_TIMEOUT_MS, 180_000),
             maxToolRounds: int(env.LLM_MAX_TOOL_ROUNDS, 4),
+            /** DeepSeek deepseek-flash（思考开启时）使用官方服务端原生联网搜索与读链接 */
+            nativeWebSearch: bool(env.LLM_NATIVE_WEB_SEARCH, true),
         },
         behavior: {
             requireMentionInGroup: bool(env.REQUIRE_MENTION, true),
@@ -192,8 +194,8 @@ export function loadConfig(env = process.env) {
             openaiModel: str(env.TTS_OPENAI_MODEL, 'tts-1'),
             openaiVoice: str(env.TTS_OPENAI_VOICE, 'alloy'),
             apiKey: str(env.TTS_API_KEY) || str(env.OPENAI_API_KEY),
-            /** 资源闸门：同时合成 / 排队上限 / 单次超时。单聊无人抢，给得比群聊宽。 */
-            maxConcurrency: int(env.TTS_MAX_CONCURRENCY, 3),
+            /** 资源闸门：同时合成 / 排队上限 / 单次超时（适配 512MB 内存容器） */
+            maxConcurrency: int(env.TTS_MAX_CONCURRENCY, 2),
             queueMax: int(env.TTS_QUEUE_MAX, 8),
             timeoutMs: int(env.TTS_TIMEOUT_MS, 30_000),
             /** 单次合成最多多少字（超出截断，不报错） */
@@ -224,7 +226,7 @@ export function loadConfig(env = process.env) {
             /** 临时音频：目录 / 保留时长 / 目录总大小上限 */
             tmpDir: str(env.TTS_TMP_DIR, path.join(tmpRoot, 'tts')),
             ttlMinutes: int(env.TTS_TTL_MINUTES, 60),
-            tmpMaxMb: int(env.TTS_TMP_MAX_MB, 256),
+            tmpMaxMb: int(env.TTS_TMP_MAX_MB, 128),
             sweepMs: int(env.TTS_SWEEP_MS, 5 * 60_000),
             /** 克隆音色目录：丢进去就自动成为可调用音色 */
             voiceDir: path.join(dataDir, 'voice'),
